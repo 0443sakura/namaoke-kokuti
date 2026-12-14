@@ -129,12 +129,12 @@ class Poster:
             caption = on_the_day_caption(caption)
         tags = self.draft.get("user_tags") or []
 
-        def build(with_tags):
+        def build(use_tags):
             children = []
             for url in self.image_urls("feed"):
                 params = {"image_url": url, "is_carousel_item": "true"}
-                if with_tags and tags:
-                    params["user_tags"] = json.dumps(tags, ensure_ascii=False)
+                if use_tags:
+                    params["user_tags"] = json.dumps(use_tags, ensure_ascii=False)
                 child = self.graph_post(f"{ig}/media", params)["id"]
                 self.wait_container(child)
                 children.append(child)
@@ -151,18 +151,52 @@ class Poster:
             return self.graph_post(f"{ig}/media_publish", {"creation_id": parent})["id"]
 
         try:
-            post_id = build(with_tags=True)
+            post_id = build(tags)
         except meta_api.GraphError as e:
             if not tags:
                 raise
             # タグ付けは、相手が非公開だったりタグを許可していないと投稿ごと失敗します。
-            # 本文の @メンション は残るので、タグ無しで投稿し直します。
-            self.log(f"  ⚠ タグ付きで失敗したため、タグ無しで投稿し直します（{e.detail}）")
-            post_id = build(with_tags=False)
+            # 1人のせいで全員のタグが落ちないよう、1人ずつ試して、通る人だけで出し直します
+            # （2026-12-14 にさくらさんから。鷲見さんが非公開でも、森江さん・浅井さんには付けたい）。
+            self.log(f"  ⚠ タグ付きで失敗しました（{e.detail}）。1人ずつ確かめます")
+            ok_tags = self.taggable(tags)
+            dropped = [t["username"] for t in tags if t not in ok_tags]
+            if ok_tags and dropped:
+                try:
+                    post_id = build(ok_tags)
+                    self.record(f"Instagram フィード（@{'・@'.join(dropped)} のタグを外して再投稿）",
+                                True, post_id)
+                    return
+                except meta_api.GraphError as e2:
+                    self.log(f"  ⚠ それでも失敗しました（{e2.detail}）")
+            # 本文の @メンション は残るので、最後はタグ無しで投稿し直します。
+            self.log("  ⚠ タグ無しで投稿し直します")
+            post_id = build([])
             self.record("Instagram フィード（タグ無しで再投稿）", True, post_id)
             return
 
         self.record("Instagram フィード", True, post_id)
+
+    def taggable(self, tags):
+        """タグを1人ずつ付けて、公開しない入れ物を作ってみます。通った人だけを返します。
+
+        入れ物は media_publish しないので、どこにも出ません（24時間で消えます）。
+        """
+        ig = self.env["ig_user_id"]
+        url = self.image_urls("feed")[0]
+        ok = []
+        for t in tags:
+            try:
+                cid = self.graph_post(f"{ig}/media", {
+                    "image_url": url, "is_carousel_item": "true",
+                    "user_tags": json.dumps([{**t, "x": 0.5}], ensure_ascii=False),
+                })["id"]
+                self.wait_container(cid)
+                ok.append(t)
+                self.log(f"    @{t['username']} … タグ付けできます")
+            except meta_api.GraphError as e:
+                self.log(f"    @{t['username']} … タグ付けできません（{e.detail}）")
+        return ok
 
     def instagram_story(self):
         ig = self.env["ig_user_id"]
