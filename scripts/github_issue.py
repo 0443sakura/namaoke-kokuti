@@ -4,6 +4,7 @@
   open      木曜：下書きを Issue として立てる
   approval  金曜：承認のコメントがあるか調べる（あれば exit 0、無ければ exit 3）
   comment   結果をコメントする（--close で閉じる）
+  refresh   下書きを作り直したとき、Issue の本文をそれに合わせる（承認には触らない）
 
 承認できるのは、このリポジトリの持ち主だけです。
 公開リポジトリなので、他の人のコメントは承認として扱いません。
@@ -73,7 +74,25 @@ def cmd_open(draft, draft_path):
     if find_issue(draft):
         print("この日の Issue はもうあります。作りません。")
         return
+    issue = api(f"/repos/{repo()}/issues", "POST",
+                {"title": title_for(draft), "body": issue_body(draft, draft_path), "labels": [LABEL]})
+    print(f"Issue を立てました: {issue['html_url']}")
 
+
+def cmd_refresh(draft, draft_path):
+    """下書きを手で作り直したあと、Issue の本文をその下書きに合わせます。
+
+    コメント（承認）には触りません。本文を書き直すだけです。
+    """
+    issue = find_issue(draft)
+    if not issue:
+        print("この日の Issue がありません。")
+        return
+    api(f"/repos/{repo()}/issues/{issue['number']}", "PATCH", {"body": issue_body(draft, draft_path)})
+    print(f"Issue #{issue['number']} の本文を書き直しました: {issue['html_url']}")
+
+
+def issue_body(draft, draft_path):
     cfg = json.loads((ROOT / "data" / "config.json").read_text(encoding="utf-8"))
     base = cfg["image_base_url"].rstrip("/")
     # make_images.py が作った、その週の画像を見せます（開催日とホスト名が入っています）。
@@ -150,9 +169,7 @@ Facebook は自動で投稿できないので、手で貼ってください。
 
 <!-- draft: {draft_path} -->
 """
-    issue = api(f"/repos/{repo()}/issues", "POST",
-                {"title": title_for(draft), "body": body, "labels": [LABEL]})
-    print(f"Issue を立てました: {issue['html_url']}")
+    return body
 
 
 def set_output(key, value):
@@ -216,7 +233,7 @@ def cmd_comment(draft, text, close):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("command", choices=["open", "approval", "comment"])
+    ap.add_argument("command", choices=["open", "approval", "comment", "refresh"])
     ap.add_argument("--draft", required=True)
     ap.add_argument("--file", help="comment のとき、この中身をコメントします")
     ap.add_argument("--close", action="store_true")
@@ -226,6 +243,8 @@ def main():
 
     if args.command == "open":
         cmd_open(draft, args.draft)
+    elif args.command == "refresh":
+        cmd_refresh(draft, args.draft)
     elif args.command == "approval":
         cmd_approval(draft)
     else:
