@@ -104,6 +104,8 @@ def issue_body(draft, draft_path):
     # 3枚目（青いポスター）は、config の images.feed にあるときだけ見せます。
     feed3 = (f'| <img src="{base}/feed-3.jpg" width="200"> | |\n'
              if "feed-3.jpg" in cfg["images"]["feed"] else "")
+    # その回だけ足す画像（data/extras.json）も見せます。
+    feed3 += "".join(f'| <img src="{weekly}/{n}" width="200"> | |\n' for n in draft.get("追加画像") or [])
 
     body = f"""**{d.month}月{d.day}日（水）の生バンドカラオケ**の告知です。
 

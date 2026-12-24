@@ -69,6 +69,14 @@ def apply_substitutes(date, members):
     return members
 
 
+def extras_for(date):
+    """data/extras.json に、その回だけ足すお知らせがあれば返します。"""
+    path = ROOT / "data" / "extras.json"
+    if not path.exists():
+        return {}
+    return json.loads(path.read_text(encoding="utf-8")).get(date.isoformat(), {})
+
+
 def format_date(date):
     return f"{date.month}/{date.day}（{WEEKDAY_JA[date.weekday()]}）"
 
@@ -115,6 +123,13 @@ def render(platform, date, members, cfg):
         "聴くだけの方も、楽器でのご参加も大歓迎です。",
         "初めてでも安心😊 さくらママもサポートします😉",
         "",
+    ]
+
+    # その回だけのお知らせ（data/extras.json）。ふだんは何も入りません。
+    extra = extras_for(date).get("lines") or []
+    lines += extra + ([""] if extra else [])
+
+    lines += [
         "私と一緒に、音楽でワクワクしましょう🌸🎶",
         "",
         "🎹🎤 生バンドカラオケの店",
@@ -165,6 +180,7 @@ def build(today, on_the_day=False):
             "facebook": render("facebook", date, members, cfg),
         },
         "user_tags": user_tags(members),
+        "追加画像": extras_for(date).get("feed") or [],
         "アカウント未登録": {
             "instagram": unregistered(members, "instagram"),
             "facebook": unregistered(members, "facebook"),

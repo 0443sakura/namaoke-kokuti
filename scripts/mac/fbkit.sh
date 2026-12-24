@@ -70,6 +70,19 @@ if python3 -c "import json,sys;sys.exit(0 if 'feed-3.jpg' in json.load(open('$TM
     rm -f "$OUT"; exit 1
   fi
 fi
+
+# その回だけ足した画像（data/extras.json。下書きの「追加画像」）も入れます。
+rm -f "$DIR"/追加*.jpg(N)
+N=0
+for name in $(python3 -c "import json;print(*json.load(open('$TMP/draft.json')).get('追加画像') or [])" 2>/dev/null); do
+  N=$((N+1)); OUT="$DIR/追加$N.jpg"
+  if ! $GH api -X GET "repos/$REPO/contents/images/weekly/$DATE/$name" \
+       -H "Accept: application/vnd.github.raw" > "$OUT" 2>/dev/null \
+     || [[ $(file -b --mime-type "$OUT") != image/jpeg ]]; then
+    say "$DATE の追加の画像 $name を取ってこられませんでした"
+    rm -f "$OUT"; exit 1
+  fi
+done
 ( cd "$TMP" && GITHUB_TOKEN=$($GH auth token) GITHUB_REPOSITORY=$REPO \
     python3 "$ROOT/scripts/github_issue.py" approval --draft draft.json >/dev/null 2>&1 )
 CAPTION=$(python3 - "$ROOT/scripts" "$TMP" "$DIR" <<'PYEOF'

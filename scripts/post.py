@@ -83,7 +83,14 @@ class Poster:
                     self.log(f"  ⚠ images/{wanted[0]} がありません。"
                              "「本日！」と書かれたままの画像が出ます。")
                 urls.append(f"{base}/{name}")
+        if kind == "feed":
+            urls += self.extra_urls()
         return urls
+
+    def extra_urls(self):
+        """その回だけフィードの最後に足す画像です（data/extras.json）。"""
+        base = self.cfg["image_base_url"].rstrip("/")
+        return [f"{base}/weekly/{self.draft['開催日']}/{n}" for n in self.draft.get("追加画像") or []]
 
     def log(self, msg):
         print(msg, flush=True)
@@ -133,7 +140,8 @@ class Poster:
             children = []
             for url in self.image_urls("feed"):
                 params = {"image_url": url, "is_carousel_item": "true"}
-                if use_tags:
+                # 足した画像は別の催しのものなので、この回のメンバーのタグは付けません。
+                if use_tags and url not in self.extra_urls():
                     params["user_tags"] = json.dumps(use_tags, ensure_ascii=False)
                 child = self.graph_post(f"{ig}/media", params)["id"]
                 self.wait_container(child)
